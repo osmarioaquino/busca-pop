@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Busca POP</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #f0f4ff, #dfe9f3);
+      margin: 0;
+      padding: 20px;
+      text-align: center;
+    }
+    .top-image {
+      width: 60px;
+      margin-bottom: 10px;
+    }
+    h1 { color: #2c3e50; margin-bottom: 5px; }
+    p.subtitle { color: #34495e; margin-top: 0; margin-bottom: 10px; font-size: 16px; }
+    p.counter { font-size: 14px; color: #2c3e50; margin: 10px 0; }
+    button {
+      background: #3498db;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+      transition: 0.3s;
+      margin-bottom: 10px;
+    }
+    button:hover { background: #2980b9; }
+    #search {
+      margin-top: 10px;
+      padding: 10px;
+      width: 60%;
+      max-width: 400px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      font-size: 16px;
+      margin-bottom: 20px;
+    }
+    .card-container {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 15px;
+    }
+    .card {
+      width: 220px;
+      padding: 12px;
+      border-radius: 10px;
+      text-align: left;
+      word-break: break-word;
+      transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .card:hover { transform: translateY(-5px); box-shadow: 0 6px 15px rgba(0,0,0,0.25); }
+    .card-icon { font-size: 28px; vertical-align: middle; }
+    .card-title { font-weight: bold; flex: 1; }
+  </style>
+</head>
+<body>
+  <img class="top-image" src="https://cdn-icons-png.flaticon.com/512/622/622669.png" alt="Lupa">
+  <h1>Busca POP</h1>
+  <p class="subtitle">Encontre facilmente os POPs já disponíveis e evite falhas nos seus processos.</p>
+  <button id="selectFolder">Selecionar pasta</button>
+  <br>
+  <input type="text" id="search" placeholder="🔎 Digite para buscar..." disabled onkeyup="filterList()">
+  <p class="counter" id="resultCount"></p>
+  <div class="card-container" id="fileList"></div>
+
+  <script>
+    let allFiles = [];
+    let lastFolder = null;
+
+    async function traverseFolder(dirHandle, path = "", depth = 0) {
+      let files = [];
+      for await (const entry of dirHandle.values()) {
+        const entryPath = path ? `${path}/${entry.name}` : entry.name;
+        if (entry.kind === "file" && entry.name.toLowerCase().endsWith(".pdf")) {
+          const file = await entry.getFile();
+          const url = URL.createObjectURL(file);
+          files.push({ 
+            name: entry.name.toLowerCase(),
+            displayName: entryPath,
+            url: url,
+            depth: depth,
+            type: 'file'
+          });
+        } else if (entry.kind === "directory") {
+          files.push({
+            name: entry.name.toLowerCase(),
+            displayName: entryPath,
+            depth: depth,
+            type: 'folder'
+          });
+          const subFiles = await traverseFolder(entry, entryPath, depth + 1);
+          files = files.concat(subFiles);
+        }
+      }
+      return files;
+    }
+
+    async function selectFolder() {
+      try {
+        const dirHandle = await window.showDirectoryPicker();
+        lastFolder = dirHandle;
+        localStorage.setItem("lastFolderChosen", true);
+        allFiles = await traverseFolder(dirHandle);
+        document.getElementById("search").disabled = false;
+        document.getElementById("fileList").innerHTML = "<div>Digite para buscar um arquivo...</div>";
+        document.getElementById("resultCount").textContent = "";
+      } catch (err) {
+        console.error("Erro:", err);
+      }
+    }
+
+    document.getElementById("selectFolder").addEventListener("click", selectFolder);
+
+    window.addEventListener("DOMContentLoaded", () => {
+      if (localStorage.getItem("lastFolderChosen")) {
+        document.getElementById("fileList").innerHTML = "<div>Clique em 'Selecionar pasta' para carregar os arquivos...</div>";
+      }
+    });
+
+    function filterList() {
+      const search = document.getElementById("search").value.toLowerCase();
+      const container = document.getElementById("fileList");
+      container.innerHTML = "";
+
+      const results = allFiles.filter(f => f.displayName.toLowerCase().includes(search));
+      document.getElementById("resultCount").textContent = `${results.length} item(s) encontrado(s)`;
+
+      if (results.length === 0) {
+        container.innerHTML = "<div>Nenhum arquivo encontrado</div>";
+        return;
+      }
+
+      results.forEach(file => {
+        const card = document.createElement("div");
+        card.className = "card";
+
+        // Cor por profundidade
+        const hue = 200 + (file.depth * 15) % 100;
+        card.style.backgroundColor = `hsl(${hue}, 70%, 90%)`;
+        card.addEventListener('mouseover', () => card.style.backgroundColor = `hsl(${hue}, 80%, 80%)`);
+        card.addEventListener('mouseout', () => card.style.backgroundColor = `hsl(${hue}, 70%, 90%)`);
+
+        const icon = document.createElement("span");
+        icon.className = "card-icon";
+        icon.textContent = file.type === 'folder' ? '📁' : '📄';
+
+        const title = document.createElement("div");
+        title.className = "card-title";
+        title.textContent = file.displayName;
+
+        if(file.type === 'file') {
+          card.onclick = () => window.open(file.url, '_blank');
+        }
+
+        card.appendChild(icon);
+        card.appendChild(title);
+        container.appendChild(card);
+      });
+    }
+  </script>
+</body>
+</html>
